@@ -13,7 +13,7 @@ import sqlalchemy as sa
 
 from . import config, db
 
-COOKIE = "peakcut_session"
+COOKIE = "clipnova_session"
 # No commas, semicolons, quotes, brackets or backslashes: in an email header those turn one address into several.
 EMAIL_RE = re.compile(r"^[^@\s,;:<>\"()\[\]\\]{1,64}@[^@\s,;:<>\"()\[\]\\]{1,180}\.[A-Za-z]{2,24}$")
 _SCRYPT = {"n": 2 ** 15, "r": 8, "p": 1}
@@ -182,6 +182,8 @@ def user_ids() -> list:
 
 
 def _create(email: str, name: str, password_hash=None, google_sub=None):
+    if not config.SIGNUPS:
+        raise AuthError("New accounts can't be made on this ClipNova. Sign in with your existing account.")
     email = email.strip().lower()
     if not EMAIL_RE.match(email):
         raise AuthError("Enter a valid email address.")
@@ -338,13 +340,20 @@ def cookie_args(token: str) -> dict:
 
 
 # ---------------------------------------------------------------- Sign in with Google
+def _google_keys() -> tuple:
+    """The Google app's (client id, secret): the one saved in the dashboard for YouTube (Settings, Connected apps),
+    or else GOOGLE_CLIENT_ID/SECRET or GOOGLE_CLIENT_FILE in .env. One Google app does both."""
+    from . import accounts
+    return accounts.app_keys("google")
+
+
 def google_ready() -> bool:
-    return all(config.google_client())
+    return all(_google_keys())
 
 
 def google_url(next_path: str = "/app") -> tuple:
     """(address to send the browser to, the one-time state to remember in that browser's cookie)."""
-    cid, _ = config.google_client()
+    cid, _ = _google_keys()
     state = secrets.token_urlsafe(24)
     with _lock:
         for k in [k for k, v in _states.items() if v[0] < time.time() - 900]:
@@ -365,7 +374,7 @@ def google_finish(code: str, state: str):
         st = _states.pop(state, None)
     if not st:
         raise AuthError("That sign-in link has expired. Try again.")
-    cid, secret = config.google_client()
+    cid, secret = _google_keys()
     tok = httpx.post("https://oauth2.googleapis.com/token", timeout=30, data={
         "code": code, "client_id": cid, "client_secret": secret, "grant_type": "authorization_code",
         "redirect_uri": config.PUBLIC_URL + "/auth/google/callback"})
