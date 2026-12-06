@@ -44,7 +44,7 @@ echo  [ok] Packages installed
 rem 4. Settings file: ClipNova runs on port 8766
 if not exist ".env" (
   > ".env" echo # ClipNova settings. Port 8766: Google's redirect URI must use the same port.
-  >> ".env" echo PEAKCUT_PORT=8766
+  >> ".env" echo CLIPNOVA_PORT=8766
   echo  [ok] Made .env ^(port 8766^)
 ) else (
   echo  [ok] .env already there, left as it is

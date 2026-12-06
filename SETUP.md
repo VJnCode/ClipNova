@@ -31,12 +31,12 @@ You need **Windows 10/11**, about **3 GB free** (the speech model is 630 MB, plu
    (a few minutes), then starts the app:
    - checks Python and installs **ffmpeg** if it's missing,
    - makes the app's own Python environment (`.venv`) and installs the packages,
-   - makes the settings file `.env` with `PEAKCUT_PORT=8766`.
+   - makes the settings file `.env` with `CLIPNOVA_PORT=8766`.
 
    (`setup.bat` does only the install part, if you ever want to run it by itself or repair an install.)
 
-> The settings use names starting with `PEAKCUT_`. That's normal: ClipNova is built on the open-source
-> PeakCut project (MIT licence, see `LICENSE`).
+> The settings use names starting with `CLIPNOVA_`. That's normal: ClipNova is built on the open-source
+> ClipNova project (MIT licence, see `LICENSE`).
 
 ---
 
@@ -174,9 +174,9 @@ Use a free **ngrok** static domain.
    ```
 4. Add this line to ClipNova's `.env` and restart ClipNova:
    ```
-   PEAKCUT_PUBLIC_URL=https://yourname.ngrok-free.app
+   CLIPNOVA_PUBLIC_URL=https://yourname.ngrok-free.app
    ```
-   ⚠️ Once `PEAKCUT_PUBLIC_URL` is set, the YouTube redirect URI also becomes
+   ⚠️ Once `CLIPNOVA_PUBLIC_URL` is set, the YouTube redirect URI also becomes
    `https://yourname.ngrok-free.app/oauth/youtube/callback`. **Add that one in Google Cloud too** (step 5c), and open
    ClipNova at the https address when connecting.
 
