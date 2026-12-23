@@ -131,9 +131,9 @@ runs on your own machine, so your audio never leaves it.
 If you'd rather use a file, the same settings can go in a `.env` file. What you save in the dashboard takes priority:
 
 ```ini
-PEAKCUT_AI_PROVIDER=gemini
-PEAKCUT_AI_MODELS=gemini-2.5-flash
-PEAKCUT_AI_KEY=your-key-here
+CLIPNOVA_AI_PROVIDER=gemini
+CLIPNOVA_AI_MODELS=gemini-2.5-flash
+CLIPNOVA_AI_KEY=your-key-here
 ```
 
 ## Daily use
@@ -160,9 +160,9 @@ setting in it has a short explanation. The ones you're most likely to change:
 
 | Setting | What it's for |
 |---|---|
-| `PEAKCUT_PORT` | The port the app uses (default `8765`) |
-| `PEAKCUT_DATA` | Where videos, clips and the database are kept (default `./data`) |
-| `PEAKCUT_ACCOUNTS` | `1` makes everyone sign in. Use it on any server other people can reach |
+| `CLIPNOVA_PORT` | The port the app uses (default `8765`) |
+| `CLIPNOVA_DATA` | Where videos, clips and the database are kept (default `./data`) |
+| `CLIPNOVA_ACCOUNTS` | `1` makes everyone sign in. Use it on any server other people can reach |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional: Sign in with Google, and connecting YouTube |
 
 `.env`, the `secrets/` folder and the `data/` folder are ignored by git, so your keys and clips are never uploaded.
@@ -176,6 +176,10 @@ is room.
 
 ## Updating
 
+With a git install, press **Update now** on the notice in the dashboard, or switch on **Settings, Updates, Update
+automatically** (off by default). It waits until nothing is recording or being made, and keeps the old version if the
+new one can't start.
+
 ClipNova checks this repository while it runs and shows a notice when a newer version is out. To update, run this
 in the ClipNova folder, then start it again:
 
@@ -185,7 +189,7 @@ git pull
 ```
 
 On a Mac or Linux, use `.venv/bin/pip` instead. Updating doesn't touch your `.env`, keys or clips. To turn the
-check off, set `PEAKCUT_UPDATE_CHECK=0`.
+check off, set `CLIPNOVA_UPDATE_CHECK=0`.
 
 ## Troubleshooting
 
@@ -210,13 +214,13 @@ check off, set `PEAKCUT_UPDATE_CHECK=0`.
 | `deploy/`, `Dockerfile`, `docker-compose.yml` | Deployment to one server ([DEPLOY.md](DEPLOY.md)) |
 
 ClipNova uses `ffmpeg` and `yt-dlp` for video work. Speech is transcribed with `sherpa-onnx` and the Parakeet model.
-[AGENTS.md](AGENTS.md) is a short map of the code. Settings are named `PEAKCUT_*` because ClipNova is built on the
-open-source [PeakCut](https://github.com/haziqahmedqasmi/PeakCut) project.
+[AGENTS.md](AGENTS.md) is a short map of the code. ClipNova is built on the
+open-source [PeakCut](https://github.com/haziqahmedqasmi/PeakCut) project; its old `PEAKCUT_*` setting names still work.
 
 ## Security
 
 - With sign-in off, ClipNova listens only on your own computer (`127.0.0.1`). Don't expose it to the internet that
-  way. On a server, turn accounts on with `PEAKCUT_ACCOUNTS=1`.
+  way. On a server, turn accounts on with `CLIPNOVA_ACCOUNTS=1`.
 - Passwords are stored only as salted scrypt hashes, and session cookies are HTTP-only.
 
 ## Using it responsibly
@@ -228,3 +232,5 @@ and post. Follow the terms of the sites you fetch from and post to.
 
 [MIT](LICENSE). The caption fonts in `studio/fonts/` are under the SIL Open Font License, and the licence texts are
 in the same folder.
+
+ClipNova grew from PeakCut. The PeakCut name and logo are not covered by the licence: see [TRADEMARKS.md](TRADEMARKS.md).
