@@ -2,10 +2,10 @@
 stand-ins answering the way their documentation says, so nothing leaves this machine."""
 import json, os, sys, tempfile, time
 from urllib.parse import parse_qs, urlparse
-os.environ["PEAKCUT_DATA"] = tempfile.mkdtemp(prefix="pc-connect-")
-os.environ.update(DATABASE_URL="", PEAKCUT_ACCOUNTS="1", PEAKCUT_PUBLIC_URL="https://clips.example.com", PEAKCUT_VERIFY_EMAIL="0",
-                  GOOGLE_CLIENT_ID="", GOOGLE_CLIENT_SECRET="", GOOGLE_CLIENT_FILE="", PEAKCUT_IG_APP_ID="", PEAKCUT_IG_APP_SECRET="",
-                  PEAKCUT_TIKTOK_CLIENT_KEY="", PEAKCUT_TIKTOK_CLIENT_SECRET="")
+os.environ["CLIPNOVA_DATA"] = tempfile.mkdtemp(prefix="pc-connect-")
+os.environ.update(DATABASE_URL="", CLIPNOVA_ACCOUNTS="1", CLIPNOVA_PUBLIC_URL="https://clips.example.com", CLIPNOVA_VERIFY_EMAIL="0",
+                  GOOGLE_CLIENT_ID="", GOOGLE_CLIENT_SECRET="", GOOGLE_CLIENT_FILE="", CLIPNOVA_IG_APP_ID="", CLIPNOVA_IG_APP_SECRET="",
+                  CLIPNOVA_TIKTOK_CLIENT_KEY="", CLIPNOVA_TIKTOK_CLIENT_SECRET="")
 sys.path.insert(0, ".")
 from pathlib import Path
 import sqlalchemy as sa
@@ -49,6 +49,16 @@ check("each platform shows the address to register", apps["tiktok"]["redirect"],
 r = a.put("/api/apps", json={"platform": "tiktok", "client_id": "", "client_secret": "tiktok-secret-value2"}, headers=ORIGIN)
 check("a new secret alone keeps the saved id", accounts.app_keys("tiktok"), ("awtiktokkey123", "tiktok-secret-value2"))
 check("everyone can connect now", b.get("/api/status").json()["connect"], {"youtube": True, "instagram": True, "tiktok": True})
+r = a.put("/api/apps", json={"platform": "tiktok", "client_id": "awtiktokkey123", "client_secret": "", "open": False}, headers=ORIGIN)
+check("an admin can keep a platform to testers only", (r.status_code, r.json()["tiktok"]["open"]), (200, False))
+check("...then ordinary users are not offered it", b.get("/api/status").json()["connect"]["tiktok"], False)
+check("...but the admin still is, to test", a.get("/api/status").json()["connect"]["tiktok"], True)
+check("...and Home's Connect pill follows what is open to everyone", a.get("/api/status").json()["open"]["tiktok"], False)
+r = b.get("/oauth/tiktok/start")
+check("...a user pressing Connect anyway is told why", (r.status_code, "connect_error" in r.headers["location"]), (303, True))
+a.put("/api/apps", json={"platform": "tiktok", "client_id": "awtiktokkey123", "client_secret": "", "open": True}, headers=ORIGIN)
+check("opened again: everyone can connect", b.get("/api/status").json()["connect"]["tiktok"], True)
+
 
 # ---- the platforms, as stand-ins
 class R:
@@ -86,19 +96,42 @@ def post(url, data=None, json=None, headers=None, params=None, timeout=None, con
         if tt["status"] < 2:
             return R(200, {"data": {"status": "PROCESSING_UPLOAD"}, "error": {"code": "ok"}})
         return R(200, {"data": {"status": "PUBLISH_COMPLETE", "publicaly_available_post_id": [7300] if tt["audited"] else []}, "error": {"code": "ok"}})
-    if url.endswith("/17841/media"):
+    if url.endswith("/17841/media") or url.endswith("/17999/media") or url.endswith("/9001/media"):
         return R(200, {"id": "container1"})
-    if url.endswith("/17841/media_publish"):
+    if url.endswith("/17841/media_publish") or url.endswith("/17999/media_publish") or url.endswith("/9001/media_publish"):
         return R(200, {"id": "media1"})
     return R(404, {})
 def get(url, params=None, headers=None, timeout=None):
     calls.append(("GET", url, params, headers or {}))
+    if url == "https://graph.instagram.com/me" and headers.get("Authorization") == "Bearer IGpasted-token-1234567890":
+        return R(200, {"user_id": "17555", "username": "pastedclips", "account_type": "BUSINESS"})
+    if url == accounts.FB_GRAPH + "/me/accounts" and headers.get("Authorization") == "Bearer EAApasted-token-1234567890":
+        return R(200, {"data": [{"instagram_business_account": {"id": "17666", "username": "pageclips"}}]})
+    if url == accounts.FB_GRAPH + "/me/assigned_instagram_accounts" and "pasted" in (headers or {}).get("Authorization", ""):
+        return R(200, {"data": []})
+    if url == accounts.FB_GRAPH + "/me/assigned_instagram_accounts" and "nothing" in (headers or {}).get("Authorization", ""):
+        return R(200, {"data": []})
     if url.endswith("/youtube/v3/channels"):
         return R(200, {"items": [{"id": "UC123", "snippet": {"title": "My Channel"}}]})
     if url == "https://graph.instagram.com/access_token":
         return R(200, {"access_token": "ig-long", "token_type": "bearer", "expires_in": 5183944})
     if url == "https://graph.instagram.com/me":
         return R(200, {"user_id": "17841", "username": "clipper", "account_type": "MEDIA_CREATOR"})
+    if url == accounts.FB_GRAPH + "/oauth/access_token":
+        if params["code"] != "fbcode" or params["client_id"] != "999000111":
+            return R(400, {"error": {"message": "bad code"}})
+        return R(200, {"access_token": "fb-suat", "token_type": "bearer"})
+    if url == accounts.FB_GRAPH + "/me/assigned_instagram_accounts":
+        return R(200, {"data": [{"id": "17999", "username": "unifiedclips"}]})
+    if url == "https://graph.facebook.com/v21.0/oauth/access_token":
+        if params.get("grant_type") == "fb_exchange_token":
+            return R(200, {"access_token": "fb-long-token", "expires_in": 5184000})
+        return R(200, {"access_token": "fb-short-token"}) if params.get("code") == "fbcode" else R(400, {"error": {"message": "bad code"}})
+    if url == "https://graph.facebook.com/v21.0/debug_token":
+        return R(200, {"data": {"granular_scopes": [{"scope": "instagram_basic", "target_ids": ["9001"]},
+                                                    {"scope": "instagram_content_publish", "target_ids": ["9001"]}]}})
+    if url == "https://graph.facebook.com/v21.0/9001":
+        return R(200, {"id": "9001", "username": "fbclipper", "account_type": "BUSINESS"})
     if url.endswith("/container1"):
         return R(200, {"status_code": "FINISHED"})
     if url.endswith("/media1"):
@@ -187,6 +220,68 @@ with ctx.as_user(user.id):
     accounts._tt_token(accounts.get(ttacc["id"]))
     check("TikTok: an old sign-in is renewed, and the new refresh token kept", accounts.get(ttacc["id"])["refresh_token"], "tt-refresh-2")
 
+# ---- newer Meta apps: Unified login, with a Configuration ID
+r = a.put("/api/apps", json={"platform": "instagram", "client_id": "999000111", "client_secret": "meta-secret", "config_id": "abc"}, headers=ORIGIN)
+check("a Configuration ID that is not digits is refused", r.status_code, 400)
+r = a.put("/api/apps", json={"platform": "instagram", "client_id": "999000111", "client_secret": "meta-secret", "config_id": "1146888197936671"}, headers=ORIGIN)
+check("Unified login app saved, Configuration ID shown back", (r.status_code, r.json()["instagram"]["config"]), (200, "1146888197936671"))
+loc, back = connect(b, "instagram", "fbcode")
+q = parse_qs(loc.query)
+check("Unified login: Facebook's login page, with the configuration and no scope", (loc.netloc, loc.path, q["client_id"][0], q["config_id"][0], "scope" in q),
+      ("www.facebook.com", "/dialog/oauth", "999000111", "1146888197936671", False))
+check("Unified login: connected", "connected=instagram" in back.headers["location"])
+with ctx.as_user(user.id):
+    uni = accounts.get("ig_17999")
+    check("Unified login: the shared Instagram account is saved", (uni["name"], uni["api"]), ("@unifiedclips", "fb"))
+    calls.clear()
+    rid, url = accounts.instagram_upload(uni, jd / "clip01.mp4", "My caption", "job-12345678")
+    check("Unified login: posting goes through graph.facebook.com", all(c[1].startswith(accounts.FB_GRAPH) for c in calls), True)
+    check("Unified login: published", rid, "media1")
+# ---- posting many clips at once: select them, pick the accounts
+with ctx.as_user(user.id):
+    bj = config.user_dir(user.id) / "jobs" / "job-bulk0001"
+(bj / "clips").mkdir(parents=True)
+mk = lambda cid, st: {"id": cid, "status": st, "file": f"{cid}.mp4", "title": cid, "hook": cid, "score": 80}
+(bj / "job.json").write_text(json.dumps({"id": "job-bulk0001", "user": user.id, "dir": str(bj), "status": "done", "creator": None,
+                                         "created": time.time(), "options": {}, "source": {"type": "file"},
+                                         "clips": [mk("c1", "done"), mk("c2", "done"), mk("c3", "rendering")]}), encoding="utf-8")
+jobs.load_user(user.id)
+yt_id, tt_id = accs["youtube"]["id"], accs["tiktok"]["id"]
+pairs = ["job-bulk0001.c1", "job-bulk0001.c2", "job-bulk0001.c3", "job-nothere.c1"]
+r = b.post("/api/posts/bulk", json={"clips": pairs, "accounts": [yt_id, tt_id]}, headers=ORIGIN)
+check("many clips to two accounts: every ready clip queued for each, the rest skipped", (r.status_code, r.json()), (200, {"queued": 4, "skipped": 2}))
+r = b.post("/api/posts/bulk", json={"clips": pairs[:2], "accounts": [yt_id]}, headers=ORIGIN)
+check("the same clips again are never posted twice", r.status_code, 400)
+check("someone else cannot post my clips", a.post("/api/posts/bulk", json={"clips": ["job-bulk0001.c1"], "accounts": [yt_id]}, headers=ORIGIN).status_code, 400)
+check("nothing picked is refused", b.post("/api/posts/bulk", json={"clips": [], "accounts": [yt_id]}, headers=ORIGIN).status_code, 400)
+
+# ---- the streamer in the video is in the hashtags, first, without repeats
+from studio import posting
+cap = posting._caption({"description": "d", "hashtags": ["GTA6", "kaicenat", "Vice City"]}, {"post_footer": ""}, {"uploader": "Kai Cenat Live"})
+check("the streamer's hashtags come first, a repeat is dropped, a tag with a space is joined",
+      cap.split("\n\n")[1], "#KaiCenat #KaiCenatLive #GTA6 #ViceCity")
+check("no channel name, no streamer tags", posting._caption({"hashtags": ["GTA6"]}, {}, {"uploader": ""}), "#GTA6")
+check("the AI gave no tags: the workspace's default hashtags",
+      posting._caption({"hashtags": []}, {"default_hashtags": "#Gaming, Clips  Funny"}, {"uploader": "Clix"}), "#Clix #Gaming #Clips #Funny")
+check("...and with none set either, a few general ones", posting._caption({}, {}, {"uploader": "Clix"}), "#Clix #Clips #Viral #Trending")
+
+# ---- when Connect won't finish: a token pasted from the Meta dashboard
+r = b.post("/api/accounts/instagram/token", json={"token": "short"}, headers=ORIGIN)
+check("a pasted token that is too short is refused", r.status_code, 400)
+r = b.post("/api/accounts/instagram/token", json={"token": " IGpasted-token-1234567890 \n"}, headers=ORIGIN)
+check("an Instagram token adds the account", (r.status_code, r.json().get("name")), (200, "@pastedclips"))
+r = b.post("/api/accounts/instagram/token", json={"token": "EAApasted-token-1234567890"}, headers=ORIGIN)
+check("a Facebook token adds the Instagram account linked to the Page", (r.status_code, r.json().get("name")), (200, "@pageclips"))
+with ctx.as_user(user.id):
+    check("...and posts through graph.facebook.com", accounts.get("ig_17666")["api"], "fb")
+r = b.post("/api/accounts/instagram/token", json={"token": "EAAnothing-here-1234567890"}, headers=ORIGIN)
+check("a token that reaches no Instagram account says so", (r.status_code, "Instagram" in r.json().get("detail", "")), (400, True))
+check("a pasted token never comes back to the page", "pasted-token" in b.get("/api/accounts").text, False)
+
+r = a.put("/api/apps", json={"platform": "instagram", "client_id": "", "client_secret": "", "config_id": ""}, headers=ORIGIN)
+check("emptying the Configuration ID alone goes back to the older Instagram login", (r.status_code, r.json()["instagram"]["config"], accounts.app_keys("instagram")),
+      (200, "", ("999000111", "meta-secret")))
+
 print("ALL PASSED" if not fails else f"{len(fails)} failed")
-import shutil; db.engine.dispose(); shutil.rmtree(os.environ["PEAKCUT_DATA"], ignore_errors=True)
+import shutil; db.engine.dispose(); shutil.rmtree(os.environ["CLIPNOVA_DATA"], ignore_errors=True)
 sys.exit(1 if fails else 0)

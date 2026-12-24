@@ -2,7 +2,7 @@
 
     python tests/run.py
 
-Starts PeakCut on a spare port with an empty, temporary data folder, runs the tests against it, then stops it and
+Starts ClipNova on a spare port with an empty, temporary data folder, runs the tests against it, then stops it and
 deletes the folder. Your real data and your running server are never touched. No AI key is needed: the tests cover accounts, permissions, limits and the queue, not clip quality."""
 import os
 import shutil
@@ -14,24 +14,27 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PORT = int(os.environ.get("PEAKCUT_TEST_PORT", "8799"))
+PORT = int(os.environ.get("CLIPNOVA_TEST_PORT", "8799"))
 BASE = f"http://127.0.0.1:{PORT}"
 
 
 def main() -> int:
-    data = Path(tempfile.mkdtemp(prefix="peakcut-test-"))
-    env = {**os.environ, "PEAKCUT_DATA": str(data), "PEAKCUT_PORT": str(PORT), "PEAKCUT_PUBLIC_URL": BASE,
-           "PEAKCUT_HOST": "127.0.0.1", "PEAKCUT_AUTO_RELOAD": "0", "DATABASE_URL": "",
-           "PEAKCUT_ACCOUNTS": "1", "PEAKCUT_FETCH_MODEL": "0", "PEAKCUT_UPDATE_CHECK": "0",                   # these tests are about people signing in; tests/test_local.py covers the default
+    data = Path(tempfile.mkdtemp(prefix="clipnova-test-"))
+    env = {**os.environ, "CLIPNOVA_DATA": str(data), "CLIPNOVA_PORT": str(PORT), "CLIPNOVA_PUBLIC_URL": BASE,
+           "CLIPNOVA_HOST": "127.0.0.1", "CLIPNOVA_AUTO_RELOAD": "0", "DATABASE_URL": "",
+           "CLIPNOVA_ACCOUNTS": "1", "CLIPNOVA_FETCH_MODEL": "0", "CLIPNOVA_UPDATE_CHECK": "0",                   # these tests are about people signing in; tests/test_local.py covers the default
            # nothing outside this machine is contacted: no AI, no email, no Google sign-in
-           "PEAKCUT_SMTP_HOST": "", "PEAKCUT_VERIFY_EMAIL": "1",   # the tests cover the confirm-your-email rule
+           "CLIPNOVA_SMTP_HOST": "", "CLIPNOVA_VERIFY_EMAIL": "1",   # the tests cover the confirm-your-email rule
            "GOOGLE_CLIENT_ID": "", "GOOGLE_CLIENT_SECRET": "", "GOOGLE_CLIENT_FILE": "", "PYTHONUNBUFFERED": "1",
-           "PEAKCUT_AI_KEY": "", "PEAKCUT_AI_KEY_FILE": "", "PEAKCUT_AI_MODELS": "",
-           "PEAKCUT_UPLOAD_PART_MB": "5", "PEAKCUT_MAX_UPLOAD_MB": "64"}
+           "CLIPNOVA_AI_KEY": "", "CLIPNOVA_AI_KEY_FILE": "", "CLIPNOVA_AI_MODELS": "",
+           "CLIPNOVA_UPLOAD_PART_MB": "5", "CLIPNOVA_MAX_UPLOAD_MB": "64",
+           "CLIPNOVA_SIGNUPS": "1", "CLIPNOVA_IG_CONFIG_ID": ""}   # the tests make accounts, whatever this computer's .env says
     log = data / "server.log"
     failed = []
     with log.open("w", encoding="utf-8") as out:
-        server = subprocess.Popen([sys.executable, "-m", "studio.server"], cwd=ROOT, env=env, stdout=out, stderr=subprocess.STDOUT)
+        # a stand-in AI: videos are only accepted with one set up, and nothing listens at this address
+        stand_in = {"CLIPNOVA_AI_PROVIDER": "ollama", "CLIPNOVA_AI_MODELS": "test-model", "CLIPNOVA_AI_BASE_URL": "http://127.0.0.1:9/v1"}
+        server = subprocess.Popen([sys.executable, "-m", "studio.server"], cwd=ROOT, env={**env, **stand_in}, stdout=out, stderr=subprocess.STDOUT)
     try:
         for _ in range(90):
             try:
@@ -48,24 +51,71 @@ def main() -> int:
         runs = [("permissions", ["tests/test_permissions.py", BASE, str(ROOT), sys.executable]),
                 ("abuse and limits", ["tests/test_abuse.py", BASE, str(ROOT)]),
                 ("queue under load", ["tests/test_load_queue.py", str(ROOT)]),
+                ("a day-long video in little memory", ["tests/test_longvideo.py"]),
                 ("deleting and bulk actions", ["tests/test_delete.py"]),
+                ("saving a video when Windows says busy", ["tests/test_jobsave.py"]),
+                ("your own big text on the clips", ["tests/test_bigtext.py"]),
+                ("hashtags made without an AI", ["tests/test_hashtags.py"]),
                 ("big uploads in pieces", ["tests/test_upload_parts.py", BASE]),
                 ("AI services", ["tests/test_ai.py"]),
                 ("no sign-in, and the AI key from the dashboard", ["tests/test_local.py"]),
                 ("Hindi and Urdu captions in Roman letters", ["tests/test_roman.py"]),
+                ("posts keep their spacing: retries and daily limits", ["tests/test_post_spacing.py"]),
+                ("your own description with the AI's caption in it ({ai})", ["tests/test_own_text.py"]),
                 ("turning captions off and back on", ["tests/test_captions.py"]),
                 ("connecting YouTube, Instagram and TikTok", ["tests/test_connect.py"]),
+                ("putting a private ClipNova online: the owner's sign-in, sign-ups closed", ["tests/test_owner.py"]),
                 ("the new-version notice", ["tests/test_updates.py"]),
                 ("no limits by default", ["tests/test_limits.py"]),
                 ("captions never overlap, stuck clips, sentence endings", ["tests/test_stuck.py"]),
                 ("ad breaks and frozen screens", ["tests/test_static.py"]),
                 ("answers that are not quite right", ["tests/test_answer.py"]),
+                ("waiting out AI rate limits", ["tests/test_retry.py"]),
                 ("knowing which game a stream is", ["tests/test_games.py"]),
                 ("finding the facecam in a gaming stream", ["tests/test_facecam.py"]),
+                ("recording time: the buffer knows where each piece sits", ["tests/test_live_times.py"]),
                 ("fresh installs: ffmpeg, the speech model, AI errors", ["tests/test_tools.py"]),
                 ("the storage folder: full drive, open, move", ["tests/test_storage.py"]),
                 ("security: visitor address, email addresses, Google sign-in, prompts", ["tests/test_hardening.py"]),
-                ("long logs, the machine monitor, failed recordings, admin day totals", ["tests/test_robustness.py"])]
+                ("long logs, the machine monitor, failed recordings, admin day totals", ["tests/test_robustness.py"]),
+                ("speech models for other languages: Arabic, downloads, the second machine", ["tests/test_speech.py"]),
+                ("post text: write again with AI, edit, post without re-making", ["tests/test_post_text.py"]),
+                ("live recording stops and empty stream URLs", ["tests/test_live.py"]),
+                ("deleting keeps what was not asked for; a stopped stream is skipped", ["tests/test_keep_on_delete.py"]),
+                ("content schedule: by day, moved, posted now, owner only", ["tests/test_schedule.py"]),
+                ("a campaign posts its clips by itself: score, gap, daily limit", ["tests/test_campaign_autopost.py"]),
+                ("templates: ready-made and own, picked per video or streamer, old looks kept", ["tests/test_templates.py"]),
+                ("podcast split screen: two people stacked, one full, switching with the camera", ["tests/test_split.py"]),
+                ("Twitch ads are left out of recordings", ["tests/test_adskip.py"]),
+                ("a YouTube post is posted once YouTube has processed it", ["tests/test_youtube_processing.py"]),
+                ("caption language: picked per video or streamer, translated line by line in sync", ["tests/test_caption_lang.py"]),
+                ("a style without captions or heading: never asked of the AI", ["tests/test_style_parts.py"]),
+                ("YouTube limits wait instead of failing; videos gone from YouTube stop showing as posted", ["tests/test_yt_limits.py"]),
+                ("video quality follows the style", ["tests/test_quality.py"]),
+                ("the streamer's cam found by the AI on real frames, checked", ["tests/test_facecam_ai.py"]),
+                ("admin account list, any size", ["tests/test_admin_users.py"]),
+                ("feedback: seen on view, removable", ["tests/test_feedback.py"]),
+                ("channel links and auto-record back-off", ["tests/test_channel_links.py"]),
+                ("live always gives a clip, hand clips always titled", ["tests/test_live_floor.py"]),
+                ("live now: find a streamer, clip 24/7", ["tests/test_discover.py"]),
+                ("clip anyway when nothing was found", ["tests/test_clip_anyway.py"]),
+                ("yt-dlp errors in plain words", ["tests/test_friendly_errors.py"]),
+                ("live clips keep their footage while waiting", ["tests/test_live_buffer.py"]),
+                ("the recorder service runs ffmpeg apart from the app", ["tests/test_recorder.py"]),
+                ("a live recording carries on through an app restart", ["tests/test_recorder_restart.py"]),
+                ("live recording without the recorder: drop, reconnect, end", ["tests/test_recorder_local.py"]),
+                ("a restart carries the same recording on: clock, transcript, clips", ["tests/test_recorder_resume.py"]),
+                ("campaign logo, tags and sentence titles", ["tests/test_campaign.py"]),
+                ("campaigns to earn from, read from Content Rewards", ["tests/test_campaigns.py"]),
+                ("each campaign's own result rules", ["tests/test_campaign_rules.py"]),
+                ("YouTube keeps working when it refuses this server", ["tests/test_youtube_routes.py"]),
+                ("cancelling a video while it is being made", ["tests/test_cancel.py"]),
+                ("the speech machine starts fresh when its memory fills", ["tests/test_asr_worker.py"]),
+                ("the AI hears each decided clip (Gemini only); chat speed on Kick too", ["tests/test_listen.py"]),
+                ("live recording gets past the opening ad, and says when it is stuck", ["tests/test_live_recovery.py"]),
+                ("updating from an older ClipNova: everything is still there", ["tests/test_upgrade.py"]),
+                ("the app icon and the updated message", ["tests/test_app_icon.py"]),
+                ("no working AI key, no clipping", ["tests/test_need_key.py"])]
         for name, args in runs:
             print(f"\n=== {name} ===", flush=True)
             r = subprocess.run([sys.executable, *args], cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
